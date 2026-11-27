@@ -51,12 +51,36 @@ export function parseRows(text, { maxItems = MAX_ITEMS } = {}) {
 /* Canonical JSON + report digest                                      */
 /* ------------------------------------------------------------------ */
 
+const MAX_JSON_DEPTH = 128;
+
+function assertJsonSafe(v) {
+  const stack = [{ value: v, depth: 0 }];
+  const active = new Set();
+  while (stack.length) {
+    const frame = stack.pop();
+    const x = frame.value;
+    if (x === null || typeof x !== 'object') continue;
+    if (frame.exit) { active.delete(x); continue; }
+    if (active.has(x)) throw new TypeError('canonical JSON cannot serialize a circular structure');
+    if (frame.depth >= MAX_JSON_DEPTH) throw new RangeError('canonical JSON input is nested too deeply');
+    active.add(x);
+    stack.push({ value: x, exit: true });
+    const values = Array.isArray(x) ? x : Object.keys(x).map((k) => x[k]);
+    for (const child of values) stack.push({ value: child, depth: frame.depth + 1 });
+  }
+}
+
 /** Deterministic JSON: object keys sorted recursively, arrays kept in order. */
 export function canonicalJson(v) {
+  assertJsonSafe(v);
+  return canonicalJsonUnsafe(v);
+}
+
+function canonicalJsonUnsafe(v) {
   if (v === null || typeof v !== 'object') return JSON.stringify(v);
-  if (Array.isArray(v)) return `[${v.map(canonicalJson).join(',')}]`;
+  if (Array.isArray(v)) return `[${v.map(canonicalJsonUnsafe).join(',')}]`;
   const keys = Object.keys(v).sort();
-  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(v[k])}`).join(',')}}`;
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJsonUnsafe(v[k])}`).join(',')}}`;
 }
 
 const round6 = (v) => (Number.isFinite(v) ? Math.round(v * 1e6) / 1e6 : null);
@@ -209,17 +233,18 @@ export function resultsToCsv(results, alpha = 0.05) {
 }
 
 const fmt = (v, d = 4) => (Number.isFinite(v) ? Number(v).toFixed(d) : 'n/a');
+const mdText = (v) => String(v).replace(/\\/g, '\\\\').replace(/[\[\]()`*_<>|]/g, (ch) => `\\${ch}`);
 
 export function resultsToMarkdown({ models, seed, reps, alpha, level, results, sha256, now }) {
   const lines = [];
   lines.push('# BenchZero benchmark rigor report');
   lines.push('');
-  lines.push(`Models: ${models[0]} (A) vs ${models[1]} (B). Generated ${now}. Seed ${seed}, ${reps} bootstrap replicates, alpha ${alpha}, CI level ${level}.`);
+  lines.push(`Models: ${mdText(models[0])} (A) vs ${mdText(models[1])} (B). Generated ${mdText(now)}. Seed ${seed}, ${reps} bootstrap replicates, alpha ${alpha}, CI level ${level}.`);
   lines.push('');
   lines.push('| Suite | n | acc A | acc B | delta | bootstrap CI | p boot | n01 | n10 | p exact | p adj | verdict |');
   lines.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
   for (const r of results) {
-    lines.push(`| ${r.name} | ${r.n} | ${fmt(r.accA)} | ${fmt(r.accB)} | ${fmt(r.delta)} | [${fmt(r.boot.lo)}, ${fmt(r.boot.hi)}] | ${fmt(r.boot.p)} | ${r.mc ? r.n01 : '-'} | ${r.mc ? r.n10 : '-'} | ${r.mc ? fmt(r.mc.pExact) : '-'} | ${fmt(r.pAdj)} | ${r.pAdj < alpha ? 'significant' : 'not significant'} |`);
+    lines.push(`| ${mdText(r.name)} | ${r.n} | ${fmt(r.accA)} | ${fmt(r.accB)} | ${fmt(r.delta)} | [${fmt(r.boot.lo)}, ${fmt(r.boot.hi)}] | ${fmt(r.boot.p)} | ${r.mc ? r.n01 : '-'} | ${r.mc ? r.n10 : '-'} | ${r.mc ? fmt(r.mc.pExact) : '-'} | ${fmt(r.pAdj)} | ${r.pAdj < alpha ? 'significant' : 'not significant'} |`);
   }
   lines.push('');
   lines.push('delta = mean(A - B), positive favours A. p exact is the two-sided exact');

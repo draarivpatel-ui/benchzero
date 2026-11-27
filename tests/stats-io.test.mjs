@@ -396,6 +396,27 @@ test('markdown: includes the digest and the unkeyed honesty label', () => {
   assert.match(md, new RegExp('cd'.repeat(32)));
 });
 
+test('markdown: model and suite text cannot inject links or raw HTML', () => {
+  const suite = suiteOf([[1, 0], [0, 1]]);
+  suite.name = '[x](javascript:alert(1))<svg onerror=x>';
+  const md = resultsToMarkdown({
+    models: ['A<svg onerror=x>', 'B'], seed: 1, reps: 100, alpha: 0.05,
+    level: 0.95, results: [suite], sha256: '0'.repeat(64), now: 'now'
+  });
+  assert.ok(!md.includes('[x](javascript:alert(1))'));
+  assert.ok(!md.includes('<svg onerror=x>'));
+  assert.ok(md.includes('\\[x\\]\\(javascript:alert\\(1\\)\\)'));
+});
+
+test('canonicalJson rejects deep and circular structures before recursion', () => {
+  let deep = 0;
+  for (let i = 0; i < 300; i++) deep = [deep];
+  assert.throws(() => canonicalJson(deep), RangeError);
+  const cyclic = { a: 1 };
+  cyclic.self = cyclic;
+  assert.throws(() => canonicalJson(cyclic), TypeError);
+});
+
 test('markdown: documents the delta sign convention', () => {
   const md = resultsToMarkdown({
     models: ['A', 'B'], seed: 7, reps: 400, alpha: 0.05, level: 0.95,
