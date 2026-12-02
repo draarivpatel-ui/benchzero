@@ -1,10 +1,10 @@
 # BenchZero
 
-A circuit lab bench that runs in any browser. Build or tune a circuit, watch it on a four-view oscilloscope, and check every trace against the closed-form physics from the textbook, live.
+A circuit lab bench for current browsers with JavaScript module support. Build or tune a circuit, watch it on a four-view oscilloscope, and check every trace against the closed-form physics from the textbook, live. Offline caching, microphone input and clipboard copy depend on browser support and a secure context.
 
 A second workbench on the same site, the Rigor page (`stats.html`), turns the same verify-everything attitude on benchmark scores: it answers whether an apparent leaderboard lead between two models is real, or noise, before anyone celebrates a win.
 
-Built to run as plain static files at https://aariv.me/benchzero/ with no install, no account and no API keys, and to keep working offline after the first load.
+Built to run as plain static files at https://aariv.me/benchzero/ with no install, no account and no API keys, and to keep working offline after one online load of either entry page.
 
 ## Why
 
@@ -21,11 +21,11 @@ Most students meet circuits as equations on paper. A real bench (function genera
 - **Acoustic lab.** A stepped sine sweep from 100 Hz to 10 kHz played through the speakers and measured with the microphone. If there is no microphone or permission is refused, it runs a silent simulated loopback and every screen says SIMULATED.
 - **Share links.** One click copies a URL whose `#lab=` hash rebuilds the circuit, layout, probes and timebase with full numeric precision. All five labs encode in under 400 bytes, and decoding validates every field, bounds coordinates and rejects reserved node names.
 - **Fault injection.** Open or short any part from its inspector and the schematic tags it, the parts chip turns red, and a fault strip keeps a Restore button even after the part has been removed. Shorts use a milliohm resistor so every fault still solves. The verification panel explains the fault, and challenge grading pauses until the part is restored, so a shorted load cannot pass a challenge by accident.
-- **Offline and private.** A service worker caches the app, the lab autosaves to `localStorage`, and nothing leaves the browser.
+- **Offline and local first.** A service worker caches the shipped public files. The circuit lab autosaves to `localStorage`, and Rigor input is also kept in local storage. The app does not upload data; exports and copied share links intentionally contain the data you choose to export or share.
 - **Paired benchmark rigor (the Rigor page).** Paste paired per-item scores for model A and model B on one or more suites, and get the mean delta with a seeded paired-bootstrap confidence interval and two-sided p, McNemar's exact binomial and continuity-corrected chi-square on the discordant pairs (n01 items only B got right versus n10 only A got right), and a Holm step-down adjustment across the suite family. Synthetic demo suites are labelled synthetic.
 - **Power and contamination analysis.** Statistical power versus item count for fixed effect sizes drawn as SVG curves, a minimum-detectable-effect readout at the suite's own N, and a worst-case contamination bound that slides test-set leakage from 0 % to 20 % and shows where a lead evaporates.
 - **Checksummed, replayable reports.** Every run exports JSON, CSV (spreadsheet-formula safe) and Markdown reports carrying a SHA-256 digest computed in page by a pure-JS FIPS 180-4 implementation. The digest is honestly labelled unkeyed tamper evidence, not a signature. Paste a report back and the page re-verifies the digest and replays the analysis from the embedded rows.
-- **Share links and self-tests.** The Rigor page's `#bz=` hash rebuilds every suite and setting, and a Run Self-Tests panel proves the engine live in the browser: identical models give delta 0 and p 1, McNemar is symmetric, Holm stays monotone and bounded, and the SHA-256 passes the FIPS known-answer vectors.
+- **Share links and self-tests.** The Rigor page's `#bz=` hash rebuilds exact scores and settings. Item labels are regenerated as `i1`, `i2` and so on, and very large suites can exceed the 20,000 character hash cap. A Run Self-Tests panel proves the engine live in the browser: identical models give delta 0 and p 1, McNemar is symmetric, Holm stays monotone and bounded, and the SHA-256 passes the FIPS known-answer vectors.
 
 ## Measured accuracy
 

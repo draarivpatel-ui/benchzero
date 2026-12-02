@@ -152,6 +152,18 @@ test('stats.html: every element id the controller queries exists', () => {
   }
 });
 
+test('stats.html: the rigor link control discloses exact scores, regenerated labels and the cap', () => {
+  const button = /<button[^>]*id="st-link"[^>]*>/.exec(html)[0];
+  const title = /title="([^"]+)"/.exec(button)[1];
+  assert.match(title, /exact scores/i);
+  assert.match(title, /item labels are regenerated/i);
+  assert.match(title, /cap/i);
+});
+
+test('stats entry point registers the service worker', () => {
+  assert.match(app, /serviceWorker[\s\S]{0,160}register\('\.\/sw\.js'\)/);
+});
+
 test('service worker caches stats.html and every src module', () => {
   assert.ok(sw.includes("'./stats.html'"), 'sw must cache stats.html');
   const srcFiles = readdirSync(new URL('../src/', import.meta.url)).filter((f) => f.endsWith('.js'));
@@ -161,7 +173,12 @@ test('service worker caches stats.html and every src module', () => {
 test('service worker cache version was bumped for the new files', () => {
   assert.match(sw, /benchzero-v(\d+)/);
   const v = Number(/benchzero-v(\d+)/.exec(sw)[1]);
-  assert.ok(v >= 6, `cache v${v}`);
+  assert.ok(v >= 7, `cache v${v}`);
+});
+
+test('service worker runtime caching is limited to shipped assets and canonical keys', () => {
+  assert.equal(sw.includes('ignoreSearch'), false, 'query strings must not alias one asset to another');
+  assert.equal(/cache\.put\(req\b/.test(sw), false, 'runtime cache writes must not use arbitrary request keys');
 });
 
 test('index.html: links to the rigor page from the header', () => {

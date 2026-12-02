@@ -449,6 +449,16 @@ test('Wave 2: README avoids a stale exact test count', () => {
     'runtime-generated tests make a hard-coded count rot; keep the exact count in test output instead');
 });
 
+test('Wave 2: README qualifies offline persistence and rigor link fidelity', () => {
+  const readme = read('README.md');
+  assert.match(readme, /one online load of either entry page/i);
+  assert.match(readme, /does not upload data/i);
+  assert.match(readme, /exports and copied share links intentionally contain/i);
+  assert.match(readme, /exact scores and settings/i);
+  assert.match(readme, /item labels are regenerated/i);
+  assert.match(readme, /20,000 character hash cap/i);
+});
+
 test('Wave 2: no em or en dashes in the shipped text', () => {
   for (const [name, text] of shipped) {
     assert.equal(text.includes('\u2014'), false, `${name} has an em dash`);

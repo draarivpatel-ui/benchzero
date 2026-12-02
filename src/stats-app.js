@@ -472,6 +472,9 @@ function boot() {
   syncInputs();
   renderTabs();
   analyze();
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    navigator.serviceWorker.register('./sw.js').catch(() => { /* offline cache is optional */ });
+  }
   announce('BenchZero Rigor loaded.');
 }
 
@@ -557,7 +560,7 @@ function wire() {
   $('#st-exp-json').addEventListener('click', exportJson);
   $('#st-exp-csv').addEventListener('click', () => {
     if (!state.analysis.results.length) return;
-    download('benchzero-rigor-report.csv', resultsToCsv(state.analysis.results, state.alpha), 'text/csv');
+    download('benchzero-rigor-report.csv', resultsToCsv(state.analysis.results, state.alpha, state.report ? state.report.sha256 : ''), 'text/csv');
   });
   $('#st-exp-md').addEventListener('click', () => {
     if (!state.analysis.results.length) return;

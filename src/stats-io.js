@@ -216,9 +216,9 @@ export function csvCell(v) {
   return s;
 }
 
-export const CSV_HEADER = 'suite,n,acc_a,acc_b,delta,boot_lo,boot_hi,p_boot,n01,n10,chi2_cc,p_chi2,p_exact,p_adj,verdict';
+export const CSV_HEADER = 'suite,n,acc_a,acc_b,delta,boot_lo,boot_hi,p_boot,n01,n10,chi2_cc,p_chi2,p_exact,p_adj,verdict,report_sha256';
 
-export function resultsToCsv(results, alpha = 0.05) {
+export function resultsToCsv(results, alpha = 0.05, sha256 = '') {
   const lines = [CSV_HEADER];
   for (const r of results) {
     lines.push([
@@ -226,7 +226,7 @@ export function resultsToCsv(results, alpha = 0.05) {
       round6(r.boot.lo), round6(r.boot.hi), round6(r.boot.p),
       r.mc ? r.n01 : '', r.mc ? r.n10 : '',
       r.mc ? round6(r.mc.chi2cc) : '', r.mc ? round6(r.mc.pChi2) : '', r.mc ? round6(r.mc.pExact) : '',
-      round6(r.pAdj), r.pAdj < alpha ? 'significant' : 'not significant',
+      round6(r.pAdj), r.pAdj < alpha ? 'significant' : 'not significant', sha256,
     ].map(csvCell).join(','));
   }
   return `${lines.join('\n')}\n`;
@@ -291,7 +291,7 @@ export function packState(state) {
     s: [state.seed >>> 0, state.reps | 0, state.alpha, state.level ?? 0.95, state.pdisc ?? 0.3, state.contamPct ?? 5],
     q: state.suites.map((su) => [
       su.name,
-      su.rows.flatMap((r) => [round6(r.a), round6(r.b)]),
+      su.rows.flatMap((r) => [r.a, r.b]),
     ]),
   };
 }

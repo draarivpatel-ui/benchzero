@@ -341,6 +341,14 @@ test('resultsToCsv: header and one line per suite', () => {
   assert.equal(lines.length, 2);
 });
 
+test('resultsToCsv: the report digest is carried in a dedicated column', () => {
+  const digest = 'ab'.repeat(32);
+  const csv = resultsToCsv([suiteOf([[1, 0], [0, 1]])], 0.05, digest);
+  const rows = csv.trim().split('\n');
+  assert.ok(CSV_HEADER.split(',').includes('report_sha256'));
+  assert.equal(rows[1].split(',').at(-1), digest);
+});
+
 test('resultsToCsv: verdict column reflects pAdj against alpha', () => {
   const sig = suiteOf(Array.from({ length: 30 }, () => [1, 0]));
   sig.pAdj = 0.001;
@@ -536,11 +544,15 @@ test('codec: pairs round-trip with regenerated item ids', () => {
   assert.deepEqual(ids, ['i1', 'i2', 'i3']);
 });
 
-test('codec: decoded scores are rounded to 1e-6', () => {
+test('codec: decoded scores preserve the exact input numbers', () => {
   const state = sampleState();
   state.suites[0].rows[0].a = 0.123456789;
+  state.suites[0].rows[0].b = 0.4999997;
+  state.suites[0].rows[1].a = 1e-7;
   const dec = decodeState(encodeState(state).code);
-  assert.equal(dec.state.suites[0].rows[0].a, 0.123457);
+  assert.equal(dec.state.suites[0].rows[0].a, 0.123456789);
+  assert.equal(dec.state.suites[0].rows[0].b, 0.4999997);
+  assert.equal(dec.state.suites[0].rows[1].a, 1e-7);
 });
 
 test('codec: pack/unpack are inverse for a clean state', () => {
