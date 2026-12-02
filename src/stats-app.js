@@ -74,6 +74,8 @@ function makeExample() {
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const pct = (v, d = 1) => `${(v * 100).toFixed(d)}%`;
 const pts = (v, d = 1) => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(d)}`;
+const scoreMean = (v, scale) => scale === 'percent' ? `${v.toFixed(1)}%` : scale ? pct(v) : v.toFixed(1);
+const scoreDelta = (v, scale) => `${v >= 0 ? '+' : ''}${(v * (scale === 'binary' || scale === 'unit' ? 100 : 1)).toFixed(1)}`;
 const fmtP = (p) => (p < 1e-4 ? p.toExponential(2) : p.toFixed(4));
 
 function announce(msg) {
@@ -181,30 +183,37 @@ function renderResults() {
     $('#m-delta').textContent = '--';
     $('#m-ci').textContent = '--';
     $('#m-p').textContent = '--';
+    $('#m-boot-p').textContent = '--';
     $('#st-tables').innerHTML = `<p class="empty">No usable rows yet. Paste paired scores or press Example.</p>`;
     $('#st-verdict-tag').textContent = '';
     return;
   }
+  const scale = r.scale.scale;
   $('#m-n').textContent = String(r.n);
-  $('#m-acca').textContent = pct(r.accA);
-  $('#m-accb').textContent = pct(r.accB);
-  $('#m-delta').textContent = pts(r.delta);
-  $('#m-ci').textContent = `[${pts(r.boot.lo)}, ${pts(r.boot.hi)}]`;
-  $('#m-p').textContent = r.mc ? `${fmtP(r.mc.pExact)} / ${fmtP(r.pAdj)}` : `${fmtP(r.boot.p)} / ${fmtP(r.pAdj)}`;
+  $('#m-accak').textContent = 'Mean score A';
+  $('#m-accbk').textContent = 'Mean score B';
+  $('#m-acca').textContent = scoreMean(r.accA, scale);
+  $('#m-accb').textContent = scoreMean(r.accB, scale);
+  $('#m-deltak').textContent = `Raw mean delta (${scale ? 'percentage points' : 'score units'})`;
+  $('#m-delta').textContent = scoreDelta(r.delta, scale);
+  $('#m-ci').textContent = `[${scoreDelta(r.boot.lo, scale)}, ${scoreDelta(r.boot.hi, scale)}]`;
+  $('#m-boot-p').textContent = fmtP(r.boot.p);
+  $('#m-pk').textContent = `${r.mc ? 'Correctness exact' : 'Mean delta bootstrap'} p / Holm p`;
+  $('#m-p').textContent = `${fmtP(r.pPrimary)} / ${fmtP(r.pAdj)}`;
   const sig = r.pAdj < state.alpha;
-  $('#st-verdict-tag').textContent = sig ? `significant at alpha ${state.alpha}` : `not significant at alpha ${state.alpha}`;
+  $('#st-verdict-tag').textContent = `${r.primaryHypothesis}: ${sig ? 'significant' : 'not significant'} after Holm at alpha ${state.alpha}`;
 
   const rows = results.map((q, i) => {
     const v = q.pAdj < state.alpha ? '<span class="pass">significant</span>' : '<span class="fail">not significant</span>';
     const disc = q.mc ? `${q.n10} / ${q.n01}` : '<span class="fail">withheld</span>';
     return `<tr><td>${esc(q.name)}</td><td class="num">${q.n}</td>`
-      + `<td class="num">${pct(q.accA)}</td><td class="num">${pct(q.accB)}</td>`
-      + `<td class="num">${pts(q.delta)}</td>`
-      + `<td class="num">[${pts(q.boot.lo)}, ${pts(q.boot.hi)}]</td>`
+      + `<td class="num">${scoreMean(q.accA, q.scale.scale)}</td><td class="num">${scoreMean(q.accB, q.scale.scale)}</td>`
+      + `<td class="num">${scoreDelta(q.delta, q.scale.scale)} ${q.scale.scale ? 'pp' : 'score units'}</td>`
+      + `<td class="num">[${scoreDelta(q.boot.lo, q.scale.scale)}, ${scoreDelta(q.boot.hi, q.scale.scale)}]</td>`
       + `<td class="num">${fmtP(q.boot.p)}</td>`
       + `<td class="num">${disc}</td>`
       + `<td class="num">${q.mc ? fmtP(q.mc.pExact) : '-'}</td>`
-      + `<td class="num">${fmtP(q.pAdj)}</td><td>${v}</td></tr>`;
+      + `<td class="num">${fmtP(q.pAdj)}</td><td>${q.primaryHypothesis}: ${v}</td></tr>`;
   }).join('');
 
   let detail = '';
@@ -222,9 +231,12 @@ function renderResults() {
   const skips = suite && suite.skipped && suite.skipped.length
     ? `<p class="tb-note">${suite.skipped.length} line(s) could not be parsed and were excluded: line ${suite.skipped.slice(0, 5).join(', ')}${suite.skipped.length > 5 ? ', ...' : ''}</p>` : '';
   const warns = bad.map((w) => `<p class="tb-note">${esc(w)}</p>`).join('');
-  $('#st-tables').innerHTML = `${detail}${skips}${warns}`
-    + `<table class="checks st-table"><thead><tr><th>suite</th><th>n</th><th>acc A</th><th>acc B</th>`
-    + `<th>delta</th><th>CI</th><th>p boot</th><th>n10/n01</th><th>p exact</th><th>p adj</th><th>verdict</th></tr></thead>`
+  const hypotheses = `<p class="tb-note">Raw mean delta hypothesis: equal mean scores (A-B = 0). The paired bootstrap CI and unadjusted p test this hypothesis.</p>`
+    + `<p class="tb-note">Thresholded correctness hypothesis: equal probabilities of A-only and B-only correct outcomes. McNemar exact p tests this hypothesis, not the raw score lead.</p>`
+    + `<p class="tb-note">Holm adjusts one primary p per usable suite across all usable suites: McNemar for thresholded correctness when a correctness threshold exists; otherwise bootstrap for raw mean delta. For this suite, Holm adjusts ${r.primaryHypothesis}. The verdict applies only to that hypothesis.</p>`;
+  $('#st-tables').innerHTML = `${hypotheses}${detail}${skips}${warns}`
+    + `<table class="checks st-table"><thead><tr><th>suite</th><th>n</th><th>mean A</th><th>mean B</th>`
+    + `<th>raw mean delta</th><th>bootstrap CI</th><th>bootstrap p (unadjusted)</th><th>n10/n01</th><th>correctness exact p</th><th>Holm p (primary)</th><th>Holm verdict (hypothesis)</th></tr></thead>`
     + `<tbody>${rows}</tbody></table>`
     + (scaleNote ? `<p class="tb-note">${scaleNote}</p>` : '');
 }
@@ -322,6 +334,11 @@ function renderContam() {
   box.innerHTML = '';
   const { results } = state.analysis;
   const r = results[state.active] || results[0];
+  if (r && r.scale.scale !== 'binary' && r.scale.scale !== 'unit') {
+    $('#st-be-tag').textContent = 'Contamination analysis withheld';
+    $('#st-contam-v').textContent = 'Withheld: contamination analysis requires all input scores on the 0-1 proportion scale.';
+    return;
+  }
   const svg = svgRoot();
   svg.setAttribute('aria-label', 'Worst-case adjusted lead versus assumed test-set leakage');
   const cMax = 0.2;

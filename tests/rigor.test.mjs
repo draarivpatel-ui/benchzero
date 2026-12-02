@@ -692,6 +692,22 @@ test('analyzeSuite: percent-scale scores still get a McNemar', () => {
   assert.equal(r.n01, 1);
 });
 
+test('analyzeSuite: identifies the correctness hypothesis despite a raw mean lead', () => {
+  const r = analyzeSuite(rows(Array.from({ length: 20 }, () => [0.9, 0.6])), { reps: 200 });
+  assert.ok(close(r.delta, 0.3));
+  assert.ok(r.boot.p < 0.05);
+  assert.equal(r.mc.pExact, 1);
+  assert.equal(r.pPrimary, 1);
+  assert.equal(r.primaryHypothesis, 'thresholded correctness');
+});
+
+test('analyzeSuite: identifies raw mean delta as the Holm hypothesis on unknown scales', () => {
+  const r = analyzeSuite(rows([[200, 190], [210, 200]]), { reps: 200 });
+  assert.equal(r.mc, null);
+  assert.equal(r.primaryHypothesis, 'raw mean delta');
+  assert.ok(r.pPrimary < 0.05);
+});
+
 test('analyzeSuite: rejects an empty suite', () => {
   const r = analyzeSuite([]);
   assert.equal(r.ok, false);

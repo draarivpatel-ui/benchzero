@@ -4,6 +4,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import * as statsLab from '../src/stats-lab.js';
+import * as statsIo from '../src/stats-io.js';
 
 const root = new URL('../', import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), 'utf8');
@@ -13,6 +16,86 @@ const app = read('src/stats-app.js');
 const css = read('styles.css');
 const sw = read('sw.js');
 const index = read('index.html');
+
+function renderScores(pairs) {
+  const elements = new Map();
+  const node = () => ({
+    textContent: '', innerHTML: '', children: [], value: '',
+    setAttribute() {}, addEventListener() {},
+    appendChild(child) { this.children.push(child); },
+  });
+  const saved = JSON.stringify({
+    models: ['Model A', 'Model B'], reps: 200, seed: 7,
+    suites: [{ name: 'fixture', text: pairs.map(([a, b], i) => `i${i},${a},${b}`).join('\n') }],
+  });
+  runInNewContext(app.replace(/import\s*\{[\s\S]*?\}\s*from\s*'[^']+';/g, ''), {
+    ...statsLab, ...statsIo,
+    document: {
+      querySelector(selector) {
+        if (!elements.has(selector)) elements.set(selector, node());
+        return elements.get(selector);
+      },
+      createElement: node, createElementNS: node,
+    },
+    location: { hash: '' },
+    localStorage: { getItem: () => saved, setItem() {} },
+    setTimeout() { return 1; }, clearTimeout() {},
+    Float64Array, Float32Array, Date,
+  });
+  return (selector) => elements.get(selector);
+}
+
+test('Rigor: raw mean lead and Holm correctness verdict are separately labeled', () => {
+  const get = renderScores(Array.from({ length: 20 }, () => [0.9, 0.6]));
+  assert.equal(get('#m-delta').textContent, '+30.0');
+  assert.match(get('#st-verdict-tag').textContent, /thresholded correctness.*not significant/);
+  const detail = get('#st-tables').innerHTML;
+  assert.match(detail, /raw mean delta/i);
+  assert.match(detail, /bootstrap.*unadjusted/i);
+  assert.match(detail, /Holm adjusts.*thresholded correctness/i);
+  assert.ok(Number(get('#m-boot-p').textContent) < 0.05);
+  assert.equal(get('#m-p').textContent, '1.0000 / 1.0000');
+});
+
+test('Rigor: unknown-scale verdict identifies Holm-adjusted raw mean delta', () => {
+  const get = renderScores([[200, 190], [210, 200]]);
+  assert.match(get('#st-verdict-tag').textContent, /raw mean delta.*significant/);
+  assert.match(get('#st-tables').innerHTML, /Holm adjusts.*raw mean delta/i);
+});
+
+test('Rigor: percent-scale means and bootstrap intervals retain percent units', () => {
+  const get = renderScores(Array.from({ length: 20 }, () => [90, 80]));
+  assert.equal(get('#m-acca').textContent, '90.0%');
+  assert.equal(get('#m-accb').textContent, '80.0%');
+  assert.equal(get('#m-delta').textContent, '+10.0');
+  assert.equal(get('#m-ci').textContent, '[+10.0, +10.0]');
+  const table = get('#st-tables').innerHTML;
+  assert.match(table, /90\.0%/);
+  assert.doesNotMatch(table, /9000|1000\.0|NaN/);
+});
+
+test('Rigor: unknown-scale means and deltas use raw score units', () => {
+  const get = renderScores([[200, 190], [210, 200]]);
+  assert.equal(get('#m-acca').textContent, '205.0');
+  assert.equal(get('#m-delta').textContent, '+10.0');
+  assert.match(get('#m-deltak').textContent, /score units/i);
+});
+
+test('Rigor: contamination analysis is withheld for non-proportion scores', () => {
+  for (const pairs of [[[90, 80], [90, 80]], [[-2, 3], [2, -3]]]) {
+    const get = renderScores(pairs);
+    assert.match(get('#st-contam-v').textContent, /withheld.*0-1/i);
+    assert.match(get('#st-be-tag').textContent, /withheld/i);
+    assert.equal(get('#st-contam').children.length, 0);
+  }
+});
+
+test('Rigor: proportion-scale contamination still produces finite plotted measurements', () => {
+  const get = renderScores([[0.9, 0.8], [0.9, 0.8]]);
+  assert.equal(get('#st-contam').children.length, 1);
+  assert.match(get('#st-contam-v').textContent, /worst-case lead \+9\.5/);
+  assert.doesNotMatch(get('#st-contam-v').textContent, /NaN|withheld/);
+});
 
 test('stats.html: ships the same strict Content-Security-Policy as the bench', () => {
   const cspIndex = /<meta\s+http-equiv="Content-Security-Policy"[^>]+content="([^"]+)"/.exec(index)[1];

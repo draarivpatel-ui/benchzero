@@ -189,8 +189,8 @@ export class AcousticLab {
       }
       if (!this.running || !this.ctx) return;
       if (i >= freqs.length) {
-        this.tone = 0;
         this.out.gain.setTargetAtTime(0, this.ctx.currentTime, 0.01);
+        this.stop();
         this.status = this.simulated ? 'Simulated sweep done' : 'Sweep done';
         return;
       }
@@ -228,6 +228,7 @@ export class AcousticLab {
   stop() {
     this.running = false;
     clearTimeout(this.timer);
+    this.timer = null;
     try { if (this.osc) this.osc.stop(); } catch { /* not started */ }
     if (this.stream) for (const t of this.stream.getTracks()) t.stop();
     this.stream = null;

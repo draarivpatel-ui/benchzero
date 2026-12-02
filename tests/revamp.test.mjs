@@ -7,6 +7,62 @@ import { verify } from '../src/theory.js';
 import { computeLab } from '../src/compute.js';
 import { presetCircuit } from '../src/presets.js';
 import { applyFault, FAULTS, SHORT_VALUE } from '../src/faults.js';
+import { AcousticLab } from '../src/audio.js';
+
+function acousticSweep(simulated = false) {
+  const lab = new AcousticLab();
+  const tracks = [{ stopped: false, stop() { this.stopped = true; } }];
+  const ctx = { currentTime: 0, sampleRate: 48000, closed: false, close() { this.closed = true; } };
+  const osc = { stopped: false, frequency: { setValueAtTime() {} }, stop() { this.stopped = true; } };
+  lab.ctx = ctx;
+  lab.osc = osc;
+  lab.out = { gain: { setTargetAtTime() {} } };
+  lab.analyser = { frequencyBinCount: 4096, getFloatFrequencyData(data) { data.fill(-30); } };
+  lab.stream = simulated ? null : { getTracks: () => tracks };
+  lab.simulated = simulated;
+  lab.running = true;
+  return { lab, tracks, ctx, osc };
+}
+
+for (const simulated of [false, true]) {
+  test(`acoustic sweep: ${simulated ? 'simulated' : 'microphone'} completion releases capture and preserves the response`, (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { lab, tracks, ctx, osc } = acousticSweep(simulated);
+    lab._sweep();
+    t.mock.timers.tick(350);
+    for (let i = 0; i < 24; i++) t.mock.timers.tick(170);
+    assert.equal(lab.response.length, 24);
+    assert.equal(lab.response[0].f, 100);
+    assert.equal(lab.response[0].db, -30);
+    assert.ok(Math.abs(lab.response.at(-1).f - 10000) < 1e-8);
+    if (!simulated) assert.ok(tracks.every((track) => track.stopped), 'capture is still active');
+    assert.equal(lab.running, false);
+    assert.equal(lab.timer, null);
+    assert.equal(lab.stream, null);
+    assert.equal(ctx.closed, true);
+    assert.equal(osc.stopped, true);
+    const frame = lab.frame();
+    assert.equal(frame.response, lab.response);
+    assert.equal(frame.simulated, simulated);
+    assert.equal(frame.status, simulated ? 'Simulated sweep done' : 'Sweep done');
+    assert.equal(lab.tone, 0);
+    lab.stop();
+    assert.equal(lab.response.length, 24);
+  });
+}
+
+test('acoustic sweep: manual stop cancels future samples and releases microphone capture', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { lab, tracks } = acousticSweep();
+  lab._sweep();
+  t.mock.timers.tick(350);
+  t.mock.timers.tick(170);
+  lab.stop();
+  t.mock.timers.tick(5000);
+  assert.equal(lab.response.length, 1);
+  assert.ok(tracks.every((track) => track.stopped));
+  assert.equal(lab.running, false);
+});
 
 test('Wave 1: verify reports an explicit pass for every guided lab', () => {
   for (const id of ['rc', 'rlc', 'rect', 'inv', 'div']) {

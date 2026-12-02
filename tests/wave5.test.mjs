@@ -1,4 +1,4 @@
-// Wave 5 suite: regressions for the hostile review findings — verify() applicability guards,
+// Wave 5 suite: regressions for the hostile review findings, verify() applicability guards,
 // coherent-spectrum Nyquist cap, source aliasing warning, and the codec window-ratio bound.
 
 import { test } from 'node:test';

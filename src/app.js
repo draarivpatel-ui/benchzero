@@ -239,9 +239,9 @@ async function toggleAcoustic() {
     return;
   }
   setView('acoustic');
-  b.setAttribute('aria-pressed', 'true');
   const ok = await acoustic.start();
   if (!ok) { b.setAttribute('aria-pressed', 'false'); toast(acoustic.status || 'Audio could not start.'); return; }
+  b.setAttribute('aria-pressed', 'true');
   announce(acoustic.simulated
     ? 'No microphone available, so the acoustic lab is running a simulated loopback. The view is labelled simulated.'
     : 'Acoustic lab running. Tones play from 100 hertz to 10 kilohertz while the microphone listens.');
@@ -1093,6 +1093,7 @@ function frame(now) {
   const ph = sonifier.progress();
   scope.playhead = ph;
   if (ph === null && $('#btn-sonify').getAttribute('aria-pressed') === 'true') $('#btn-sonify').setAttribute('aria-pressed', 'false');
+  if (!acoustic.running && $('#btn-acoustic').getAttribute('aria-pressed') === 'true') $('#btn-acoustic').setAttribute('aria-pressed', 'false');
   if (state.view === 'acoustic') scope.acoustic = acoustic.ctx || acoustic.response.length ? acoustic.frame() : null;
   scope.draw();
   schematic.draw(now);

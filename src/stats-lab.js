@@ -366,11 +366,10 @@ export function analyzeSuite(rows, { seed = 1, reps = 10000, level = 0.95 } = {}
     }
     mc = mcnemar(n01, n10);
   }
-  // The family p for Holm: exact McNemar where a correctness scale exists,
-  // the bootstrap two-sided p otherwise.
+  const primaryHypothesis = mc ? 'thresholded correctness' : 'raw mean delta';
   const pPrimary = mc ? mc.pExact : boot.p;
   return {
-    ok: true, n, accA, accB, delta, diffs, boot, scale, mc, n01, n10, pPrimary,
+    ok: true, n, accA, accB, delta, diffs, boot, scale, mc, n01, n10, pPrimary, primaryHypothesis,
     seed, reps, level,
   };
 }
