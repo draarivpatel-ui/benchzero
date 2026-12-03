@@ -4,7 +4,7 @@ A circuit lab bench for current browsers with JavaScript module support. Build o
 
 A second workbench on the same site, the Rigor page (`stats.html`), turns the same verify-everything attitude on benchmark scores: it answers whether an apparent leaderboard lead between two models is real, or noise, before anyone celebrates a win.
 
-Built to run as plain static files at https://aariv.me/benchzero/ with no install, no account and no API keys, and to keep working offline after one online load of either entry page.
+Built to run as plain static files at https://aariv.xyz/benchzero/ with no install, no account and no API keys, and to keep working offline after one online load of either entry page.
 
 ## Why
 
