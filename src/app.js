@@ -1076,6 +1076,151 @@ function onKey(e) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Judge demo                                                          */
+/* ------------------------------------------------------------------ */
+
+// One click solves every guided lab through the same bridge the bench uses (the Web Worker,
+// or the main thread when the worker cannot start) and reports what the solver and the
+// closed-form models returned. Results reach only the proof card: the circuit on the bench,
+// its autosave and the bench request counter are untouched, and a result from an earlier run
+// is dropped by its run number.
+const DEMO_SECONDS = 30;
+const DEMO_STAGE_SECONDS = [0, 5, 10, 15, 20];
+const demo = { run: 0, running: false, timer: 0, elapsed: 0, finished: false, verdictShown: false, rows: [], results: [] };
+
+function demoLabFigure(id, s) {
+  if (!s) return '';
+  if (id === 'rc') return ` Cutoff ${fmtNum(s.fc, 'Hz')}.`;
+  if (id === 'rlc') return ` Resonance ${fmtNum(s.f0, 'Hz')}.`;
+  if (id === 'inv') return ` Gain ${s.gain.toFixed(2)} V/V.`;
+  if (id === 'rect') return ` Diode drop ${fmtNum(s.vf, 'V')}.`;
+  if (id === 'div') return ` Vth ${fmtNum(s.vth, 'V')}.`;
+  return '';
+}
+
+function demoLabText(res, preset) {
+  if (!res || !res.ok) return { kind: 'is-fail', text: `Did not solve. ${res && res.error ? res.error.message : 'No result.'}` };
+  const where = `${res.tran.t.length} samples in ${res.timing.total.toFixed(1)} ms, ${bridge.mode === 'worker' ? 'in a Web Worker' : 'on the main thread'}.`;
+  const v = res.verify;
+  if (!v || !v.ok) return { kind: '', text: `Solved, ${where} No theory check: ${v && v.reason ? v.reason : 'no closed-form model.'}` };
+  const passed = v.checks.filter((c) => c.pass).length;
+  return {
+    kind: v.pass ? 'is-pass' : 'is-fail',
+    text: `${v.pass ? 'PASS' : 'FAIL'}: RMSE ${fmtPct(v.rmsePct)} of full scale against ${v.exact ? 'the exact closed form' : 'the approximate textbook model'}, max error ${fmtNum(v.maxErr, 'V', 3)}, ${passed} of ${v.checks.length} checks pass.${demoLabFigure(preset.id, v.summary)} ${where}`,
+  };
+}
+
+function demoStatus(msg) {
+  const node = $('#demo-status');
+  if (node) node.textContent = msg;
+}
+
+function demoAppendRow(label, text, className) {
+  const row = document.createElement('dl');
+  row.className = className ? `demo-row ${className}` : 'demo-row';
+  const term = document.createElement('dt');
+  term.textContent = label;
+  const cell = document.createElement('dd');
+  cell.textContent = text;
+  row.append(term, cell);
+  $('#demo-proof').appendChild(row);
+  return cell;
+}
+
+function demoMaybeVerdict() {
+  if (!demo.finished || demo.verdictShown) return;
+  if (demo.results.some((entry) => entry.state !== 'done')) return;
+  demo.verdictShown = true;
+  const done = demo.results.map((entry) => entry.res);
+  const solved = done.filter((r) => r && r.ok).length;
+  const checked = done.filter((r) => r && r.ok && r.verify && r.verify.ok);
+  const passed = checked.filter((r) => r.verify.pass).length;
+  const worst = checked.reduce((m, r) => Math.max(m, r.verify.rmsePct || 0), 0);
+  const where = bridge.mode === 'worker' ? 'a Web Worker' : 'the main thread';
+  demoAppendRow('Verdict', `Verdict: ${solved} of ${done.length} guided labs solved, ${passed} of ${checked.length} theory checks pass, and the largest RMSE among them is ${fmtPct(worst)} of full scale. Every lab ran through the production solve path in ${where}.`, 'is-verdict');
+}
+
+function demoFillRow(i) {
+  const cell = demo.rows[i];
+  const entry = demo.results[i];
+  if (!cell || !entry || entry.state !== 'done') return;
+  try {
+    const out = demoLabText(entry.res, PRESETS[i]);
+    cell.textContent = out.text;
+    cell.className = out.kind;
+  } catch (err) {
+    cell.textContent = 'The result could not be summarized.';
+    cell.className = '';
+  }
+  demoMaybeVerdict();
+}
+
+function demoReveal(limit) {
+  let shown = 0;
+  DEMO_STAGE_SECONDS.forEach((at, i) => {
+    if (demo.rows[i]) { shown++; return; }
+    if (limit < at) return;
+    demo.rows[i] = demoAppendRow(`${i + 1}. ${PRESETS[i].title}`, 'Solving.');
+    shown++;
+    demoFillRow(i);
+  });
+  if (!demo.finished) demoStatus(`Demo running: ${shown} of ${PRESETS.length} labs shown. The verdict follows at 30 s.`);
+}
+
+function demoTick() {
+  const run = demo.run;
+  demo.elapsed += 1;
+  $('#demo-progress').value = String(Math.min(DEMO_SECONDS, demo.elapsed));
+  demoReveal(demo.elapsed);
+  if (demo.elapsed >= DEMO_SECONDS) demoFinish(true);
+  else demo.timer = setTimeout(() => { if (run === demo.run) demoTick(); }, 1000);
+}
+
+function demoStart() {
+  clearTimeout(demo.timer);
+  const run = ++demo.run;
+  demo.running = true;
+  demo.finished = false;
+  demo.verdictShown = false;
+  demo.elapsed = 0;
+  demo.rows = [];
+  demo.results = PRESETS.map(() => ({ state: 'pending', res: null }));
+  const card = $('#demo-proof');
+  card.textContent = '';
+  const status = document.createElement('p');
+  status.className = 'demo-status';
+  status.id = 'demo-status';
+  card.appendChild(status);
+  const progress = $('#demo-progress');
+  progress.value = '0';
+  progress.hidden = false;
+  $('#btn-demo').textContent = 'Finish demo now';
+  demoReveal(0);
+  PRESETS.forEach((preset, i) => {
+    const settle = (res) => {
+      if (run !== demo.run) return;
+      demo.results[i] = { state: 'done', res };
+      demoFillRow(i);
+    };
+    bridge.run(presetCircuit(i), `demo:${run}:${i}`).then(settle, (err) => {
+      settle({ ok: false, error: { code: 'INTERNAL', message: String(err && err.message ? err.message : err) } });
+    });
+  });
+  demo.timer = setTimeout(() => { if (run === demo.run) demoTick(); }, 1000);
+}
+
+function demoFinish(onTime) {
+  clearTimeout(demo.timer);
+  demo.running = false;
+  demo.finished = true;
+  demoReveal(DEMO_SECONDS);
+  $('#demo-progress').value = String(DEMO_SECONDS);
+  $('#btn-demo').textContent = 'Run 30s Judge Demo';
+  demoStatus(onTime ? 'Demo finished on schedule at 30 s.' : `Demo finished early at ${demo.elapsed} s.`);
+  demoMaybeVerdict();
+}
+
+/* ------------------------------------------------------------------ */
 /* Animation loop                                                     */
 /* ------------------------------------------------------------------ */
 
@@ -1110,6 +1255,7 @@ function bind() {
   $('#btn-acoustic').addEventListener('click', toggleAcoustic);
   $('#btn-share').addEventListener('click', share);
   $('#btn-help').addEventListener('click', () => $('#help').showModal());
+  $('#btn-demo').addEventListener('click', () => { if (demo.running) demoFinish(false); else demoStart(); });
   $('#btn-verify').addEventListener('click', async () => {
     // Claim the request slot synchronously. Any new solve or lab switch during the await
     // advances state.seq/gen, so this result is recognised as stale and discarded.

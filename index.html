@@ -32,6 +32,21 @@
   </header>
 
   <main class="bench">
+    <section class="panel demo-hero" aria-labelledby="h-demo">
+      <div class="demo-lead">
+        <h2 id="h-demo">See the solver meet the textbook answer</h2>
+        <p class="demo-problem">Students meet circuits as formulas on paper and rarely get a real bench to test them, so the physics never feels true; BenchZero puts a SPICE-style solver and an oscilloscope in the browser and checks every simulated trace against the closed-form answer from the textbook.</p>
+      </div>
+      <div class="demo-actions">
+        <button type="button" id="btn-demo" class="btn btn-accent" aria-describedby="demo-note">Run 30s Judge Demo</button>
+        <p class="demo-note" id="demo-note">Solves all five guided labs against closed-form theory over 30 seconds. Press again to finish early.</p>
+        <progress id="demo-progress" max="30" value="0" aria-label="Seconds of the demo elapsed" hidden></progress>
+      </div>
+      <div class="demo-proof" id="demo-proof" aria-live="polite">
+        <p class="demo-idle" id="demo-idle">Proof card: no run yet. Run the demo to watch each guided lab solve and report its error against the closed-form model.</p>
+      </div>
+    </section>
+
     <section class="panel schem" aria-labelledby="h-schem">
       <div class="panel-head">
         <h2 id="h-schem">Schematic</h2>

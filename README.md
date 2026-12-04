@@ -10,6 +10,10 @@ Built to run as plain static files at https://aariv.xyz/benchzero/ with no insta
 
 Most students meet circuits as equations on paper. A real bench (function generator, scope, parts) is a great way to build intuition, but not every classroom has one, and many simulators are desktop installs that hide how they work. BenchZero puts the bench in a browser tab and makes the physics visible. Every guided lab overlays the analytical solution on the simulated trace and reports the error between them, so a student can see that `Vc(t) = V0(1 - e^(-t/RC))` is not just a formula, it is what the circuit does.
 
+## 30 second judge demo
+
+The first panel states the problem in one sentence and has a **Run 30s Judge Demo** button. One click sends all five guided labs through the same solve path the bench uses (the Web Worker, or the main thread when no worker can start) and fills an `aria-live="polite"` proof card on a fixed schedule: one lab every 5 seconds, each reporting its own RMSE against the closed-form model, its physics checks, its sample count and its solve time, followed by a verdict at 30 seconds. Press the button again to finish early. Every figure comes from the solver at click time; nothing is preset, the circuit on the bench and its autosave are left untouched, and nothing is saved.
+
 ## What it does
 
 - **SPICE-style solver.** Modified Nodal Analysis with resistors, capacitors, inductors, independent voltage sources (DC, sine, square, triangle, step, chirp), Shockley diodes (silicon and red LED models) and a saturating op-amp. DC operating point, transient and AC small-signal analyses.
